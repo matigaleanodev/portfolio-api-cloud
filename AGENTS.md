@@ -31,7 +31,7 @@ Si existe un workspace con AGENTS.md en los directorios padre, leerlo explícita
 
 ## Ramas, CI y releases
 
-- `dev` y `main` requieren PR, los checks `verify`, `branch-policy` y `CodeRabbit`, conversaciones resueltas y merge commit. `feat/*` y `fix/*` salen de `dev`; a `main` solo llega `release/X.Y.Z`. Sin push directo, force-push ni borrado.
+- `dev` y `main` requieren PR, los checks `verify` y `branch-policy`, conversaciones resueltas y merge commit. `feat/*` y `fix/*` salen de `dev`; a `main` solo llega `release/X.Y.Z`. Sin push directo, force-push ni borrado.
 - En `release/X.Y.Z`: `npm version X.Y.Z --no-git-tag-version --allow-same-version`, notas en la sección `## X.Y.Z` de `CHANGELOG.md` y `node scripts/release.mjs check release/X.Y.Z`.
 - Integrar en `main` despliega la aplicación y publica la release (`build-and-deploy.yml`); fundación y parámetros son manuales. Detalle en Docs/operations.
 
