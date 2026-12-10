@@ -81,7 +81,7 @@ Para integrar un pull request: revisarlo, comprobar que GitHub habilita **Merge 
 Reglas de `dev` y `main`, sin bypass para nadie:
 
 - Solo pull requests: sin push directo, force push ni borrado.
-- `verify`, `branch-policy` (GitHub Actions) y `CodeRabbit` aprobados sobre una rama actualizada respecto del destino.
+- `verify` y `branch-policy` (GitHub Actions) aprobados sobre una rama actualizada respecto del destino.
 - Conversaciones de revisión resueltas. No se exige aprobación de otra persona.
 - Único método de integración: merge commit.
 
@@ -90,9 +90,6 @@ El auto-merge es el nativo de GitHub y es opcional: se activa en cada pull reque
 Casos que requieren una acción adicional:
 
 - Rama atrasada: **Update branch**. El auto-merge no actualiza la rama; si el destino avanza mientras espera, hay que pulsarlo.
-- Check `CodeRabbit` ausente o cancelado: comentar `@coderabbitai full review` en el pull request.
-
-El check `CodeRabbit` indica que su revisión terminó, no que aprobó. También pasa cuando la omite, cuando la pausa o alcanza su límite de uso y, con la configuración predeterminada, cuando falla. Las observaciones abiertas como conversación bloquean hasta resolverlas; las incluidas solo en el cuerpo de la revisión no bloquean y el auto-merge no espera a que se lean, tampoco las de commits agregados después de activarlo. Para revisarlas antes de integrar, usar el merge manual.
 
 Integrar en `main` publica: ver [entrega](#entrega).
 

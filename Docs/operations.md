@@ -81,7 +81,7 @@ To merge a pull request: review it, check that GitHub enables **Merge pull reque
 Rules for `dev` and `main`, with no bypass for anyone:
 
 - Pull requests only: no direct pushes, force pushes or deletion.
-- `verify`, `branch-policy` (GitHub Actions) and `CodeRabbit` passing on a branch that is up to date with the target.
+- `verify` and `branch-policy` (GitHub Actions) passing on a branch that is up to date with the target.
 - Review conversations resolved. No approval from another person is required.
 - Single merge method: merge commit.
 
@@ -90,9 +90,6 @@ Auto-merge is GitHub's native feature and is optional: enable it on each pull re
 Cases that need an extra action:
 
 - Branch behind: **Update branch**. Auto-merge does not update the branch; if the target moves while it waits, the button has to be pressed.
-- `CodeRabbit` check missing or cancelled: comment `@coderabbitai full review` on the pull request.
-
-The `CodeRabbit` check means its review finished, not that it approved. It also passes when the review is skipped, paused or rate limited and, with the default configuration, when it fails. Findings opened as conversations block until resolved; those listed only in the review body do not block, and auto-merge does not wait for them to be read, including those on commits added after enabling it. To review them before merging, merge manually.
 
 Merging into `main` publishes: see [delivery](#delivery).
 
