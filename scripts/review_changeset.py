@@ -101,6 +101,9 @@ def validate(change, stack_data, template, stack, changeset, kind):
         if resource.get('ResourceType')=='AWS::CloudFormation::Stack' or resource.get('ChangeSetId'):
             raise ValueError('Cambios anidados no permitidos')
         destructive=resource.get('Action')=='Remove' or resource.get('Replacement') in ('True','Conditional')
+        # Sin revisión humana no se borra ni se reemplaza nada: ese cambio va por el camino manual.
+        if os.environ.get('AUTOMATIC')=='true' and (resource.get('Action')=='Remove' or resource.get('Replacement')=='True'):
+            raise ValueError('Cambio destructivo, requiere revisión manual: ' + str(resource.get('LogicalResourceId')))
         if resource.get('ResourceType')=='AWS::DynamoDB::Table' and destructive:
             raise ValueError('El control compartido no se elimina ni reemplaza')
         if kind=='application' and destructive and RETAINED.fullmatch(resource.get('LogicalResourceId') or ''):

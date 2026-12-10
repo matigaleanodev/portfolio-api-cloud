@@ -54,15 +54,23 @@ Para cargar o rotar un secret desde VS Code:
 
 No guardar valores en archivos del checkout ni en variables de environment no secretas.
 
-## Entrega protegida
+## Entrega
 
-1. Integrar por PR en `dev` y promover a `main` según [integración de pull requests](#integración-de-pull-requests).
-2. Seleccionar `api-assembly-<sha>-<run>-<attempt>` de un CI por push exitoso y una revisión promovida a `main`. Comparar run, ID, digest e inventario. La retención es de 30 días; conservar una copia verificada para recuperación posterior.
-3. [plan-foundation-production.yml](../.github/workflows/plan-foundation-production.yml) prepara foundation, roles y boundaries por separado. Exige `previous_runtime_secret_arn`: el ARN del secreto que todavía lee un runtime anterior, o `none` para no conceder nada.
-4. [plan-production.yml](../.github/workflows/plan-production.yml) toma las variables del environment `production`, verifica sin descifrar que existan los cuatro parámetros productivos como `SecureString` y prepara el changeset desde el assembly sin recompilar el runtime. El recibo publica los parámetros de CloudFormation como `sha256`, y su digest ata la ejecución a esos valores.
-5. Revisar template, assets y recibo. [build-and-deploy.yml](../.github/workflows/build-and-deploy.yml) los verifica de nuevo y ejecuta solo el StackId/ChangeSetId y digest revisados.
+Integrar `release/X.Y.Z` en `main` ejecuta [build-and-deploy.yml](../.github/workflows/build-and-deploy.yml):
 
-Los environments productivos admiten `main`; las banderas `*_ENABLED` quedan desactivadas fuera de su operación. OIDC restringe owner, repositorio y environment. Planificación, publicación, ejecución de CloudFormation, sincronización de parámetros y runtime usan roles separados. Push y tags no despliegan automáticamente.
+1. `Validate` revisa el commit integrado y arma `api-assembly-<sha>-<run>-<attempt>` (se conserva 30 días).
+2. [plan-production.yml](../.github/workflows/plan-production.yml) toma ese assembly sin recompilar, lee las variables del environment `production`, comprueba sin descifrar que los cuatro parámetros existan como `SecureString` y prepara el changeset. La exposición pública, CORS y el endpoint por defecto conservan sus valores.
+3. [execute-changeset.yml](../.github/workflows/execute-changeset.yml) ejecuta solo ese StackId/ChangeSetId, comprobando otra vez el digest del recibo.
+4. Se verifica `/api/health` en el dominio público y recién entonces [release.yml](../.github/workflows/release.yml) publica el tag y la release.
+
+`PRODUCTION_PLAN_ENABLED` y `PRODUCTION_EXECUTE_ENABLED` son el interruptor: si no valen `true` las dos, no hay despliegue ni release. El camino automático se detiene cuando CloudFormation informa un borrado o un reemplazo seguro; los condicionales pasan, salvo en la tabla y las identidades retenidas.
+
+Operaciones manuales, siempre desde `main`:
+
+- [plan-foundation-production.yml](../.github/workflows/plan-foundation-production.yml): fundación, roles y boundaries (`PRODUCTION_FOUNDATION_ENABLED`). Exige `previous_runtime_secret_arn`: el ARN del secreto que todavía lee un runtime anterior, o `none`. Para una release que necesite fundación: poner `PRODUCTION_PLAN_ENABLED` en `false`, integrar en `main`, aplicar la fundación, volver a `true` y ejecutar `build and deploy`.
+- `plan-production.yml` con un artifact `api-assembly-*` (run, ID, revisión y digest): recuperación, cambios destructivos o de exposición. Sus entradas de acceso público, CORS y endpoint se envían tal cual: repetir los valores vigentes. Revisar el recibo y ejecutar `execute-changeset.yml`; después ejecutar `build and deploy` para verificar y publicar.
+
+Los environments productivos admiten `main`. OIDC restringe propietario, repositorio y environment. Planificación, publicación, ejecución CloudFormation, sincronización de parámetros y runtime usan roles separados.
 
 `recover_bundle.py` valida artifacts actuales e históricos `test-assembly-*` sin relajar hashes ni extracción segura.
 
@@ -73,7 +81,7 @@ Para integrar un pull request: revisarlo, comprobar que GitHub habilita **Merge 
 Reglas de `dev` y `main`, sin bypass para nadie:
 
 - Solo pull requests: sin push directo, force push ni borrado.
-- `verify` (GitHub Actions) y `CodeRabbit` aprobados sobre una rama actualizada respecto del destino.
+- `verify`, `branch-policy` (GitHub Actions) y `CodeRabbit` aprobados sobre una rama actualizada respecto del destino.
 - Conversaciones de revisión resueltas. No se exige aprobación de otra persona.
 - Único método de integración: merge commit.
 
@@ -86,11 +94,11 @@ Casos que requieren una acción adicional:
 
 El check `CodeRabbit` indica que su revisión terminó, no que aprobó. También pasa cuando la omite, cuando la pausa o alcanza su límite de uso y, con la configuración predeterminada, cuando falla. Las observaciones abiertas como conversación bloquean hasta resolverlas; las incluidas solo en el cuerpo de la revisión no bloquean y el auto-merge no espera a que se lean, tampoco las de commits agregados después de activarlo. Para revisarlas antes de integrar, usar el merge manual.
 
-Integrar en `main` ejecuta la CI y no despliega: la entrega sigue el proceso de [entrega protegida](#entrega-protegida).
+Integrar en `main` publica: ver [entrega](#entrega).
 
 ### Sincronización de `main` hacia `dev`
 
-Cada promoción deja en `main` un merge commit que `dev` no tiene. Al terminar de integrarla, abrir desde la web un pull request con base `dev` y rama de comparación `main`, e integrarlo con el mismo botón. Si `dev` ya avanzó o hay conflictos, ese pull request no se puede actualizar porque `main` está protegida: crear desde `main` una rama `fix/sync-main-<sha>` en el selector de ramas, abrir el pull request desde ella y usar **Update branch** o **Resolve conflicts**. Si el editor web no admite el conflicto, resolverlo localmente en esa rama y subirlo; la integración sigue siendo con el botón. Mientras `dev` no contenga `main`, un pull request de `dev` a `main` no se puede integrar.
+Después de cada push a `main`, `sync-dev.yml` abre un pull request desde `fix/sync-main-<sha>` hacia `dev`, activa el auto-merge con merge commit y espera a que quede integrado. Necesita el secret `DEV_SYNC_PAT` (escritura de contenido y pull requests); sin él falla e indica cómo abrir el pull request a mano.
 
 ## Ingress, observabilidad y capacidad
 

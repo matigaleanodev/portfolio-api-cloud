@@ -35,7 +35,7 @@ jobs:
       PREVIOUS_RUNTIME_SECRET_ARN: ${{ inputs.previous_runtime_secret_arn }}
       CHANGE_SET_TYPE: ${{ inputs.change_set_type }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check the exact foundation before authentication
@@ -48,7 +48,7 @@ jobs:
           [[ "$CHANGE_SET_TYPE" == CREATE || "$CHANGE_SET_TYPE" == UPDATE ]]
           [[ "$(wc -c < packages/infrastructure/templates/production-foundation.template.json)" -le 51200 ]]
           mkdir -p .tmp
-      - uses: aws-actions/configure-aws-credentials@v6.2.3
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::650387442642:role/PortfolioApiCloudTestFoundationPlanRole
@@ -69,7 +69,7 @@ jobs:
           export REVIEWED_FOUNDATION=packages/infrastructure/templates/production-foundation.template.json
           digest=$(python3 scripts/review_changeset.py snapshot "$stack_arn" "$changeset_arn" foundation .tmp/foundation-review.json)
           echo "Stack: $stack_arn; changeset: $changeset_arn; template: $TEMPLATE_DIGEST; recibo: $digest. Sin ejecución." >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: foundation-plan-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
