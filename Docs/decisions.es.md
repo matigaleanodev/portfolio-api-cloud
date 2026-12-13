@@ -44,11 +44,11 @@ Resend recuerda una clave de idempotencia 24 horas, así que no alcanza como fue
 
 ## FAQ y un solo modelo
 
-Las FAQ responden directo y dan continuidad sin IA. GPT-6 Luna es el único modelo: Responses, `reasoning.effort=none`, `store=false`, sin herramientas ni generación alternativa. Las reservas son conservadoras sin depender de descuentos por cache; fallos ambiguos no devuelven presupuesto. Tarifas vencidas desactivan solo la generación paga.
+Las FAQ responden directo y dan continuidad sin IA. GPT-6 Luna es el único modelo: Responses, `reasoning.effort=none`, `store=true`, sin herramientas ni generación alternativa. Las reservas son conservadoras sin depender de descuentos por cache; fallos ambiguos no devuelven presupuesto. Tarifas vencidas desactivan solo la generación paga.
 
 ## Conocimiento verificable
 
-`publish-chat-knowledge` publica el envelope y `chat` lo consume con esquema, checksum y antigüedad máxima; el fallback empaquetado no refresca su fecha automáticamente. El estado editorial vive en un bucket público, por eso solo guarda códigos de error saneados. Las conversaciones no se persisten y `store=false` por sí solo no establece ausencia de retención del proveedor.
+`publish-chat-knowledge` publica el envelope y `chat` lo consume con esquema, checksum y antigüedad máxima; el fallback empaquetado no refresca su fecha automáticamente. El estado editorial vive en un bucket público, por eso solo guarda códigos de error saneados. La aplicación no persiste conversaciones.
 
 ## Observabilidad mínima
 
