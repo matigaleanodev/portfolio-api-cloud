@@ -113,7 +113,7 @@ export class OpenAiService {
           ...(payload.history ?? []),
           { role: 'user', content: userPrompt },
         ],
-        store: false,
+        store: true,
         service_tier: 'default',
       };
       const headers = {

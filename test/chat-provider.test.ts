@@ -58,7 +58,7 @@ test('Dado el proveedor habilitado, cuando se consulta dos veces, entonces conse
     max_output_tokens: 600,
     text: { format: { type: 'json_object' } },
   });
-  expect(body.store).toBe(false);
+  expect(body.store).toBe(true);
   expect(body.service_tier).toBe('default');
   expect(body.input[1]).toEqual(payload.history?.[0]);
   expect(body.input[0].content).toContain('Hechos verificados');

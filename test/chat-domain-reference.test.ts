@@ -119,7 +119,7 @@ for (const scenario of reference.cases) {
                         }
                       : item,
                   ),
-                  store: false,
+                  store: true,
                   service_tier: 'default',
                 }).filter(([key]) => key !== 'temperature'),
               ),
