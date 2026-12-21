@@ -3,7 +3,7 @@
   "sourceRepository": "portfolio",
   "sourcePath": ".generated/chat/knowledge.json",
   "generatedAt": "2026-11-27T21:40:51.816Z",
-  "contentHash": "sha256:102195239187b32ce09a637de46214a2057fe7493067a2c8e35c88f5d92ea187",
-  "sourceSha256": "ca576a07399273639ab7cae071013c4677b1d1ed62606abdeaef8b018dc9ed38",
-  "scope": "Published editorial knowledge generated with the official portfolio build scripts from its versioned content; not read from nor published to the production R2 object."
+  "contentHash": "sha256:08356c73b9bdb22891b0f574e84183c3e42a6a77774a7b505afb10714c6369cb",
+  "sourceSha256": "1fe381ae844b3c510063e15a60d60dd9d9a5096e04bbcaf5470ba501133d1eb4",
+  "scope": "Editorial knowledge snapshot generated from versioned Portfolio content. Repository links in the packaged copy reflect the current overview names."
 }
