@@ -44,19 +44,19 @@ Resend recuerda una clave de idempotencia 24 horas, así que no alcanza como fue
 
 ## FAQ y un solo modelo
 
-Las FAQ responden directo y dan continuidad sin IA. GPT-6 Luna es el único modelo: Responses, `reasoning.effort=none`, `store=false`, sin herramientas ni generación alternativa. Las reservas son conservadoras sin depender de descuentos por cache; fallos ambiguos no devuelven presupuesto. Tarifas vencidas desactivan solo la generación paga.
+Las FAQ responden directo y dan continuidad sin IA. GPT-6 Luna es el único modelo: Responses, `reasoning.effort=none`, `store=true`, sin herramientas ni generación alternativa. Las reservas son conservadoras sin depender de descuentos por cache; fallos ambiguos no devuelven presupuesto. Tarifas vencidas desactivan solo la generación paga.
 
 ## Conocimiento verificable
 
-`publish-chat-knowledge` publica el envelope y `chat` lo consume con esquema, checksum y antigüedad máxima; el fallback empaquetado no refresca su fecha automáticamente. El estado editorial vive en un bucket público, por eso solo guarda códigos de error saneados. Las conversaciones no se persisten y `store=false` por sí solo no establece ausencia de retención del proveedor.
+`publish-chat-knowledge` publica el envelope y `chat` lo consume con esquema, checksum y antigüedad máxima; el fallback empaquetado no refresca su fecha automáticamente. El estado editorial vive en un bucket público, por eso solo guarda códigos de error saneados. La aplicación no persiste conversaciones.
 
 ## Observabilidad mínima
 
-Tres alarmas dentro de la capa gratuita: 5xx HTTP con una sola métrica personalizada, y throttles y errores de Lambda a nivel cuenta, que cubren también a otros proyectos y detectan el agotamiento de la cuota compartida. No hay alarmas por función, de duración ni access logs: se diagnostica con métricas gratuitas y logs estructurados.
+Sin alarmas de CloudWatch. Las respuestas 5xx quedan en una métrica personalizada y el diagnóstico se apoya en logs y métricas básicas.
 
 ## Entrega y recuperación
 
-Los cambios se integran por PR con el merge nativo de GitHub, protegido por CI, CodeRabbit y conversaciones resueltas, sin bypass ni workflows propios de merge. Los artifacts se promueven y recuperan sin recompilar; planificación, publicación, ejecución, sincronización de parámetros y runtime tienen roles separados. Una instalación conserva nombres físicos y datos. La API original y EC2 permiten recuperación independiente mientras estén disponibles.
+Los cambios se integran por PR con el merge nativo de GitHub, protegido por CI y conversaciones resueltas, sin bypass ni workflows propios de merge. Los artifacts se promueven y recuperan sin recompilar; planificación, publicación, ejecución, sincronización de parámetros y runtime tienen roles separados. Una instalación conserva nombres físicos y datos. La API original y EC2 permiten recuperación independiente mientras estén disponibles.
 
 ## Pruebas y licencia
 

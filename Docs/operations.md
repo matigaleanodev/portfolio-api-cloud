@@ -16,7 +16,7 @@ It arrives as environment variables of each function from CloudFormation paramet
 | `R2_ENDPOINT`, `R2_BUCKET`               | R2 endpoint and media bucket (knowledge, editorial state and OG images).        |
 | `R2_SUBSCRIBERS_BUCKET`                  | Private subscriber bucket; CloudFormation and the runtime require it to differ. |
 | `MEDIA_BASE_URL`, `BLOG_FROM_EMAIL`      | Public media URL and blog sender.                                               |
-| `CERTIFICATE_ARN`, `ALARM_TOPIC_ARN`     | Domain ACM certificate and alarm SNS topic (empty disables them).               |
+| `CERTIFICATE_ARN`, `ALARM_TOPIC_ARN`     | Domain ACM certificate (empty disables it) and SNS topic, currently unused.     |
 
 Repository variables enable each workflow (`PRODUCTION_PLAN_ENABLED`, `PRODUCTION_FOUNDATION_ENABLED`, `PRODUCTION_EXECUTE_ENABLED`, `PARAMETERS_SYNC_ENABLED`) and name the delivery roles (`PRODUCTION_AWS_ROLE_ARN`, `PRODUCTION_CDK_DEPLOY_ROLE_ARN`, `PRODUCTION_EXECUTION_ROLE_ARN`). Environment key names are in [configuration.ts](../packages/contracts/src/configuration.ts) and [editorial.ts](../packages/contracts/src/editorial.ts).
 
@@ -54,15 +54,23 @@ To load or rotate a secret from VS Code:
 
 Do not store values in checkout files or in non-secret environment variables.
 
-## Protected delivery
+## Delivery
 
-1. Integrate through a PR into `dev` and promote to `main` as described in [pull request integration](#pull-request-integration).
-2. Select `api-assembly-<sha>-<run>-<attempt>` from successful push CI and a revision promoted to `main`. Compare run, ID, digest and inventory. Retention is 30 days; retain a verified copy for later recovery.
-3. [plan-foundation-production.yml](../.github/workflows/plan-foundation-production.yml) prepares foundation, roles and boundaries separately. It requires `previous_runtime_secret_arn`: the ARN of the secret a previous runtime still reads, or `none` to grant nothing.
-4. [plan-production.yml](../.github/workflows/plan-production.yml) takes the `production` environment variables, verifies without decrypting that the four production parameters exist as `SecureString` and prepares the changeset from the assembly without recompiling the runtime. The receipt publishes CloudFormation parameters as `sha256`, and its digest binds execution to those values.
-5. Review template, assets and receipt. [build-and-deploy.yml](../.github/workflows/build-and-deploy.yml) verifies them again and executes only the reviewed StackId/ChangeSetId and digest.
+Merging `release/X.Y.Z` into `main` runs [build-and-deploy.yml](../.github/workflows/build-and-deploy.yml):
 
-Production environments admit `main`; `*_ENABLED` flags stay disabled outside their operation. OIDC restricts owner, repository and environment. Planning, publishing, CloudFormation execution, parameter sync and runtime use separate roles. Pushes and tags do not deploy automatically.
+1. `Validate` checks the merged commit and builds `api-assembly-<sha>-<run>-<attempt>` (kept 30 days).
+2. [plan-production.yml](../.github/workflows/plan-production.yml) takes that assembly without recompiling, reads the `production` environment variables, verifies without decrypting that the four parameters exist as `SecureString` and prepares the changeset. Public access, CORS and the default endpoint keep their current values.
+3. [execute-changeset.yml](../.github/workflows/execute-changeset.yml) executes only that StackId/ChangeSetId, checking the receipt digest again.
+4. `/api/health` is checked on the public domain, and then [release.yml](../.github/workflows/release.yml) publishes the tag and the release.
+
+`PRODUCTION_PLAN_ENABLED` and `PRODUCTION_EXECUTE_ENABLED` are the switch: unless both are `true` there is no deployment and no release. The automatic path stops when CloudFormation reports a removal or a certain replacement; conditional replacements pass, except for the table and the retained identities.
+
+Manual operations, always from `main`:
+
+- [plan-foundation-production.yml](../.github/workflows/plan-foundation-production.yml): foundation, roles and boundaries (`PRODUCTION_FOUNDATION_ENABLED`). It requires `previous_runtime_secret_arn`: the ARN of the secret a previous runtime still reads, or `none`. For a release that needs foundation: set `PRODUCTION_PLAN_ENABLED` to `false`, merge into `main`, apply foundation, set it back to `true` and run `build and deploy`.
+- `plan-production.yml` with an `api-assembly-*` artifact (run, ID, revision and digest): recovery, destructive changes or exposure changes. Its public access, CORS and endpoint inputs are sent as given: repeat the current values. Review the receipt and run `execute-changeset.yml`; then run `build and deploy` to verify and publish.
+
+Production environments admit `main`. OIDC restricts owner, repository and environment. Planning, publishing, CloudFormation execution, parameter sync and runtime use separate roles.
 
 `recover_bundle.py` validates current artifacts and historical `test-assembly-*` without relaxing hashes or safe extraction.
 
@@ -73,7 +81,7 @@ To merge a pull request: review it, check that GitHub enables **Merge pull reque
 Rules for `dev` and `main`, with no bypass for anyone:
 
 - Pull requests only: no direct pushes, force pushes or deletion.
-- `verify` (GitHub Actions) and `CodeRabbit` passing on a branch that is up to date with the target.
+- `verify` and `branch-policy` (GitHub Actions) passing on a branch that is up to date with the target.
 - Review conversations resolved. No approval from another person is required.
 - Single merge method: merge commit.
 
@@ -82,29 +90,18 @@ Auto-merge is GitHub's native feature and is optional: enable it on each pull re
 Cases that need an extra action:
 
 - Branch behind: **Update branch**. Auto-merge does not update the branch; if the target moves while it waits, the button has to be pressed.
-- `CodeRabbit` check missing or cancelled: comment `@coderabbitai full review` on the pull request.
 
-The `CodeRabbit` check means its review finished, not that it approved. It also passes when the review is skipped, paused or rate limited and, with the default configuration, when it fails. Findings opened as conversations block until resolved; those listed only in the review body do not block, and auto-merge does not wait for them to be read, including those on commits added after enabling it. To review them before merging, merge manually.
-
-Merging into `main` runs CI and does not deploy: delivery follows the [protected delivery](#protected-delivery) process.
+Merging into `main` publishes: see [delivery](#delivery).
 
 ### Synchronizing `main` into `dev`
 
-Each promotion leaves on `main` a merge commit that `dev` lacks. Once it is merged, open a pull request from the web with base `dev` and compare branch `main`, and merge it with the same button. If `dev` has already moved or there are conflicts, that pull request cannot be updated because `main` is protected: create a `fix/sync-main-<sha>` branch from `main` in the branch selector, open the pull request from it and use **Update branch** or **Resolve conflicts**. If the web editor cannot handle the conflict, resolve it locally on that branch and push; merging still uses the button. While `dev` lacks `main`, a pull request from `dev` into `main` cannot be merged.
+After each push to `main`, `sync-dev.yml` opens a pull request from `fix/sync-main-<sha>` into `dev`, enables auto-merge with a merge commit and waits for it. It needs the `DEV_SYNC_PAT` secret (contents and pull request write); without it the run fails and prints how to open the pull request by hand.
 
 ## Ingress, observability and capacity
 
 The domain uses regional ACM and Cloudflare with strict TLS. A hostname-specific rule overwrites `x-portfolio-origin`; the runtime validates the secret and Cloudflare ranges before accepting `CF-Connecting-IP`. `DisableDefaultEndpoint` allows execute-api to be closed after checking the domain; `PublicAccess` controls IAM or anonymous access to business routes.
 
-JSON logs retain 14 days and omit bodies, prompts, emails, IPs, sessions and secrets. Three alarms, within the CloudWatch free tier:
-
-| Alarm               | Metric                                                                       | Trigger                          |
-| ------------------- | ---------------------------------------------------------------------------- | -------------------------------- |
-| `http-errors`       | Single custom metric of 5xx responses from `api` and `chat`                  | ≥1 in 2 of 3 five-minute periods |
-| `account-throttles` | `AWS/Lambda Throttles` without dimension: the whole account                  | ≥1 in 2 of 3 five-minute periods |
-| `account-errors`    | `AWS/Lambda Errors` without dimension: crash, timeout or OOM of any function | ≥1 in 1 five-minute period       |
-
-The two account alarms are shared: other projects in the same account should not duplicate them. The HTTP handler does not rethrow, so `Errors` reflects platform failures. There are no stage access logs: to tell API Gateway 429s from application 429s, compare the `AWS/ApiGateway 4xx` metric with the 429s logged by the functions. `AlarmTopicArn` connects SNS; also verify subscription confirmation and delivery.
+JSON logs retain 14 days and omit bodies, prompts, emails, IPs, sessions and secrets. There are no CloudWatch alarms. The `api` and `chat` log groups publish the custom metric `PortfolioApiCloud/HttpServerFailures` with 5xx responses; everything else is the basic AWS metrics. There are no stage access logs: to tell API Gateway 429s from application 429s, compare the `AWS/ApiGateway 4xx` metric with the 429s logged by the functions.
 
 API Gateway limits stage rate/burst and DynamoDB maintains quotas and reservations. Functions have no reserved concurrency and share the account's regional concurrency quota with other projects; splitting functions adds no capacity. Reserving concurrency only makes sense with a quota that leaves unreserved headroom.
 

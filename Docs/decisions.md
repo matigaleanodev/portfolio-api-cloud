@@ -44,19 +44,19 @@ Resend keeps an idempotency key for 24 hours, so it cannot be the source of trut
 
 ## FAQs and one model
 
-FAQs answer directly and provide continuity without AI. GPT-6 Luna is the only model: Responses, `reasoning.effort=none`, `store=false`, no tools and no alternative generation. Reservations are conservative without relying on cache discounts; ambiguous failures do not refund budget. Expired pricing disables paid generation only.
+FAQs answer directly and provide continuity without AI. GPT-6 Luna is the only model: Responses, `reasoning.effort=none`, `store=true`, no tools and no alternative generation. Reservations are conservative without relying on cache discounts; ambiguous failures do not refund budget. Expired pricing disables paid generation only.
 
 ## Verifiable knowledge
 
-`publish-chat-knowledge` publishes the envelope and `chat` consumes it with schema, checksum and maximum age; the packaged fallback does not refresh its date automatically. Editorial state lives in a public bucket, so it stores only sanitized error codes. Conversations are not persisted, and `store=false` alone does not establish the absence of provider retention.
+`publish-chat-knowledge` publishes the envelope and `chat` consumes it with schema, checksum and maximum age; the packaged fallback does not refresh its date automatically. Editorial state lives in a public bucket, so it stores only sanitized error codes. The application does not persist conversations.
 
 ## Minimal observability
 
-Three alarms within the free tier: HTTP 5xx through a single custom metric, and account-level Lambda throttles and errors, which also cover other projects and detect exhaustion of the shared quota. There are no per-function, duration or access-log alarms: diagnosis relies on free metrics and structured logs.
+No CloudWatch alarms. 5xx responses stay in a custom metric and diagnosis relies on logs and basic metrics.
 
 ## Delivery and recovery
 
-Changes are integrated through PRs with GitHub's native merge, protected by CI, CodeRabbit and resolved conversations, with no bypass or custom merge workflows. Artifacts are promoted and recovered without recompilation; planning, publishing, execution, parameter sync and runtime have separate roles. One installation retains physical names and data. The original API and EC2 allow independent recovery while available.
+Changes are integrated through PRs with GitHub's native merge, protected by CI and resolved conversations, with no bypass or custom merge workflows. Artifacts are promoted and recovered without recompilation; planning, publishing, execution, parameter sync and runtime have separate roles. One installation retains physical names and data. The original API and EC2 allow independent recovery while available.
 
 ## Testing and license
 

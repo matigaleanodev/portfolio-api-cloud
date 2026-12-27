@@ -247,7 +247,7 @@ test('Dado el catálogo del script, cuando se compara con los contratos, entonce
 test('Dados workflows administrativos, cuando se inspecciona el circuito, entonces exige main, dispatch, activación, environment e identidad separados', () => {
   for (const file of [
     'plan-foundation-production.yml',
-    'build-and-deploy.yml',
+    'execute-changeset.yml',
     'sync-parameters.yml',
   ]) {
     const text = readFileSync('.github/workflows/' + file, 'utf8');
@@ -257,10 +257,10 @@ test('Dados workflows administrativos, cuando se inspecciona el circuito, entonc
     expect(text).toMatch(/environment: production(?:-|\n)/);
     expect(text).toContain('get-caller-identity');
     if (file !== 'sync-parameters.yml')
-      expect(text).toContain('group: portfolio-api-cloud-production-mutation');
+      expect(text).toContain('portfolio-api-cloud-production-mutation');
     expect(text).not.toMatch(/AdministratorAccess|access-key-id:|secret-access-key:|cdk bootstrap/);
   }
-  const workflow = readFileSync('.github/workflows/build-and-deploy.yml', 'utf8');
+  const workflow = readFileSync('.github/workflows/execute-changeset.yml', 'utf8');
   expect(workflow.indexOf('"$digest" == "$REVIEWED_DIGEST"')).toBeLessThan(
     workflow.indexOf('aws cloudformation execute-change-set'),
   );
@@ -452,4 +452,35 @@ test('Dados parámetros con datos personales o de cuenta, cuando se arma el reci
   expect(JSON.parse(run({ ...values, R2Bucket: 'other-bucket' }).stdout).Parameters).not.toEqual(
     reviewed,
   );
+});
+
+test.each([
+  ['un recurso eliminado', { Action: 'Remove' }],
+  ['un reemplazo', { Action: 'Modify', Replacement: 'True' }],
+])(
+  'Dado %s, cuando el despliegue es automático, entonces exige revisión manual',
+  (_name, change) => {
+    const input = {
+      ...base,
+      change: {
+        ...base.change,
+        Changes: [{ ResourceChange: { ResourceType: 'AWS::Lambda::Permission', ...change } }],
+      },
+    };
+    expect(validate(input).status).toBe(0);
+    process.env.AUTOMATIC = 'true';
+    try {
+      expect(validate(input).status).not.toBe(0);
+    } finally {
+      delete process.env.AUTOMATIC;
+    }
+  },
+);
+
+test('Dada la entrega automática, cuando se inspecciona, entonces encadena validación, plan, ejecución, smoke y release', () => {
+  const delivery = readFileSync('.github/workflows/build-and-deploy.yml', 'utf8');
+  for (const file of ['ci', 'plan-production', 'execute-changeset', 'release'])
+    expect(delivery).toContain(`uses: ./.github/workflows/${file}.yml`);
+  expect(delivery).toContain("vars.PRODUCTION_EXECUTE_ENABLED == 'true'");
+  expect(delivery).not.toMatch(/secrets|kind: foundation|sync-parameters/);
 });

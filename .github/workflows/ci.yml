@@ -1,18 +1,24 @@
-name: CI
+name: Validate
 
 on:
-  pull_request:
-    branches: [main, dev]
+  # El push a main conserva un assembly de ci.yml del commit publicado, requisito de recuperación.
   push:
-    branches: [main, dev]
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  workflow_call:
+    outputs:
+      artifact:
+        description: Artifact con el assembly verificado de este commit
+        value: ${{ jobs.infrastructure.outputs.artifact }}
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   documentation:
@@ -22,9 +28,27 @@ jobs:
       application: ${{ steps.scope.outputs.application }}
       infrastructure: ${{ steps.scope.outputs.infrastructure }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Revisión de dependencias nuevas
+        if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          show-openssf-scorecard: false
+      - name: Versión del release
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release/')
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: node scripts/release.mjs check "$HEAD_REF"
+      - name: Pruebas de la automatización
+        run: |
+          node --test scripts/release.test.mjs
+          python3 .github/scripts/check-branch-policy.py --self-test
       - name: Validate documentation
         run: python3 scripts/check_docs.py
       - name: Detect application and infrastructure independently
@@ -40,10 +64,10 @@ jobs:
       NODE_ENV: test
       AWS_EC2_METADATA_DISABLED: 'true'
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.22.1'
           cache: npm
@@ -63,14 +87,16 @@ jobs:
     if: needs.documentation.outputs.infrastructure == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      artifact: api-assembly-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     env:
       NODE_ENV: test
       AWS_EC2_METADATA_DISABLED: 'true'
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.22.1'
           cache: npm
@@ -84,7 +110,7 @@ jobs:
         run: |
           python3 scripts/review_bundle.py create . .tmp/review-bundle "$GITHUB_SHA" "$(node --version)"
           python3 scripts/review_bundle.py verify .tmp/review-bundle "$GITHUB_SHA"
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: api-assembly-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .tmp/review-bundle/

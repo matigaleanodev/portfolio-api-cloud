@@ -1,6 +1,25 @@
 name: Plan production deployment
 
+# build-and-deploy.yml lo invoca con el assembly de la misma ejecución. A mano sirve para recuperar
+# un artifact anterior o para cambiar la exposición pública, CORS y el endpoint por defecto.
 on:
+  workflow_call:
+    inputs:
+      called:
+        type: boolean
+        default: true
+      artifact_name:
+        type: string
+        required: true
+    outputs:
+      changed:
+        value: ${{ jobs.prepare.outputs.changed }}
+      stack_arn:
+        value: ${{ jobs.prepare.outputs.stack_arn }}
+      changeset_arn:
+        value: ${{ jobs.prepare.outputs.changeset_arn }}
+      digest:
+        value: ${{ jobs.prepare.outputs.digest }}
   workflow_dispatch:
     inputs:
       artifact_run_id:
@@ -37,7 +56,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: portfolio-api-cloud-production-mutation
+  group: >-
+    ${{ inputs.called && format('portfolio-api-cloud-plan-{0}', github.run_id) ||
+    'portfolio-api-cloud-production-mutation' }}
   cancel-in-progress: false
 
 env:
@@ -76,6 +97,11 @@ jobs:
     environment: production-plan
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      changed: ${{ steps.capture.outputs.changed }}
+      stack_arn: ${{ steps.capture.outputs.stack_arn }}
+      changeset_arn: ${{ steps.capture.outputs.changeset_arn }}
+      digest: ${{ steps.capture.outputs.digest }}
     permissions:
       contents: read
       actions: read
@@ -88,7 +114,9 @@ jobs:
       CORS_ORIGIN: ${{ inputs.cors_origin }}
       ARTIFACT_RUN_ID: ${{ inputs.artifact_run_id }}
       ARTIFACT_ID: ${{ inputs.artifact_id }}
-      REVIEWED_REVISION: ${{ inputs.reviewed_revision }}
+      REVIEWED_REVISION: ${{ inputs.called && github.sha || inputs.reviewed_revision }}
+      CALLED: ${{ inputs.called }}
+      ARTIFACT_NAME: ${{ inputs.artifact_name }}
       REVIEWED_DIGEST: ${{ inputs.reviewed_digest }}
       PRODUCTION_CONTACT_FROM_EMAIL: ${{ needs.configuration.outputs.contact_from_email }}
       PRODUCTION_CONTACT_TO_EMAIL: ${{ needs.configuration.outputs.contact_to_email }}
@@ -103,7 +131,7 @@ jobs:
       PRODUCTION_EXECUTION_ROLE_ARN: ${{ vars.PRODUCTION_EXECUTION_ROLE_ARN }}
       PRODUCTION_CDK_DEPLOY_ROLE_ARN: ${{ vars.PRODUCTION_CDK_DEPLOY_ROLE_ARN }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -111,10 +139,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$ARTIFACT_RUN_ID" =~ ^[1-9][0-9]*$ ]]
-          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          if [[ "${CALLED:-}" == true ]]; then
+            [[ "$ARTIFACT_NAME" =~ ^api-assembly-"$GITHUB_SHA"-[0-9]+-[0-9]+$ ]]
+          else
+            [[ "$ARTIFACT_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+            [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+            [[ "$REVIEWED_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          fi
           [[ "$REVIEWED_REVISION" =~ ^[a-f0-9]{40}$ ]]
-          [[ "$REVIEWED_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           test -f package.json
           test -f package-lock.json
           test -f cdk.json
@@ -136,12 +168,24 @@ jobs:
           [[ "$PRODUCTION_AWS_ROLE_ARN" == arn:aws:iam::650387442642:role/PortfolioApiCloudTestGitHubDeployRole ]]
           [[ "$PRODUCTION_EXECUTION_ROLE_ARN" == arn:aws:iam::650387442642:role/PortfolioApiCloudTestCloudFormationExecutionRole ]]
           [[ "$PRODUCTION_CDK_DEPLOY_ROLE_ARN" == arn:aws:iam::650387442642:role/PortfolioApiCloudTestCdkDeployRole ]]
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.22.1'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Download the assembly validated in this run
+        if: inputs.called
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: .tmp/recovered
+      - name: Check the downloaded assembly
+        if: inputs.called
+        run: |
+          cmp package-lock.json .tmp/recovered/package-lock.json
+          [[ "$(node --version)" == v24.22.1 ]]
       - name: Recover the reviewed CI artifact before AWS authentication
+        if: ${{ !inputs.called }}
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -157,6 +201,7 @@ jobs:
           [[ "$(node --version)" == v24.22.1 ]]
       - name: Validate the recovered target
         run: |
+          mkdir -p .tmp
           python3 - <<'PY'
           import json, os
           from pathlib import Path
@@ -190,14 +235,14 @@ jobs:
       - name: Retain the exact reviewed assembly before authentication
         run: |
           python3 scripts/review_bundle.py verify .tmp/recovered "$REVIEWED_REVISION"
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: production-plan-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .tmp/recovered/
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
-      - uses: aws-actions/configure-aws-credentials@v6.2.3
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: us-east-1
           role-to-assume: ${{ vars.PRODUCTION_AWS_ROLE_ARN }}
@@ -235,10 +280,15 @@ jobs:
         run: |
           set -euo pipefail
           change_set="portfolio-api-cloud-test-${REVIEWED_REVISION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          npm run cdk -- deploy PortfolioApiCloudTest --app .tmp/recovered/cdk.out --exclusively --method prepare-change-set --change-set-name "$change_set" --require-approval never --parameters RuntimePermissionsBoundaryArn=arn:aws:iam::650387442642:policy/PortfolioApiCloudTestRuntimeBoundary --parameters "PublicAccess=$PUBLIC_ACCESS" --parameters "CorsOrigin=$CORS_ORIGIN" --parameters "CertificateArn=$CERTIFICATE_ARN" --parameters "DisableDefaultEndpoint=$DISABLE_DEFAULT_ENDPOINT" --parameters "AlarmTopicArn=$ALARM_TOPIC_ARN" --parameters "ContactFromEmail=$PRODUCTION_CONTACT_FROM_EMAIL" --parameters "ContactToEmail=$PRODUCTION_CONTACT_TO_EMAIL" --parameters "AiDailyBudgetMicrousd=$PRODUCTION_AI_DAILY_BUDGET_MICROUSD" --parameters "AiPricingValidUntil=$PRODUCTION_AI_PRICING_VALID_UNTIL" --parameters "R2Endpoint=$PRODUCTION_R2_ENDPOINT" --parameters "R2Bucket=$PRODUCTION_R2_BUCKET" --parameters "R2SubscribersBucket=$PRODUCTION_R2_SUBSCRIBERS_BUCKET" --parameters "MediaBaseUrl=$PRODUCTION_MEDIA_BASE_URL" --parameters "BlogFromEmail=$PRODUCTION_BLOG_FROM_EMAIL"
+          # El despliegue automático conserva los valores vigentes de exposición; solo a mano cambian.
+          exposure=()
+          if [[ "$CALLED" != true ]]; then
+            exposure=(--parameters "PublicAccess=$PUBLIC_ACCESS" --parameters "CorsOrigin=$CORS_ORIGIN" --parameters "DisableDefaultEndpoint=$DISABLE_DEFAULT_ENDPOINT")
+          fi
+          npm run cdk -- deploy PortfolioApiCloudTest --app .tmp/recovered/cdk.out --exclusively --method prepare-change-set --change-set-name "$change_set" --require-approval never --parameters RuntimePermissionsBoundaryArn=arn:aws:iam::650387442642:policy/PortfolioApiCloudTestRuntimeBoundary "${exposure[@]}" --parameters "CertificateArn=$CERTIFICATE_ARN" --parameters "AlarmTopicArn=$ALARM_TOPIC_ARN" --parameters "ContactFromEmail=$PRODUCTION_CONTACT_FROM_EMAIL" --parameters "ContactToEmail=$PRODUCTION_CONTACT_TO_EMAIL" --parameters "AiDailyBudgetMicrousd=$PRODUCTION_AI_DAILY_BUDGET_MICROUSD" --parameters "AiPricingValidUntil=$PRODUCTION_AI_PRICING_VALID_UNTIL" --parameters "R2Endpoint=$PRODUCTION_R2_ENDPOINT" --parameters "R2Bucket=$PRODUCTION_R2_BUCKET" --parameters "R2SubscribersBucket=$PRODUCTION_R2_SUBSCRIBERS_BUCKET" --parameters "MediaBaseUrl=$PRODUCTION_MEDIA_BASE_URL" --parameters "BlogFromEmail=$PRODUCTION_BLOG_FROM_EMAIL"
           echo "Changeset test preparado: $change_set. No se ejecutó el despliegue." >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: aws-actions/configure-aws-credentials@v6.2.3
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: us-east-1
           role-to-assume: ${{ vars.PRODUCTION_CDK_DEPLOY_ROLE_ARN }}
@@ -247,17 +297,33 @@ jobs:
           allowed-account-ids: '650387442642'
           role-session-name: PortfolioApiCloudTestReview-${{ github.run_id }}
       - name: Capture the exact prepared change set for separate review
+        id: capture
+        env:
+          AUTOMATIC: ${{ inputs.called }}
         shell: bash
         run: |
           set -euo pipefail
           change_set="portfolio-api-cloud-test-${REVIEWED_REVISION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          aws cloudformation describe-change-set --region us-east-1 --stack-name portfolio-api-cloud-test --change-set-name "$change_set" --query '{stack:StackId,changeset:ChangeSetId}' > .tmp/targets.json
+          aws cloudformation describe-change-set --region us-east-1 --stack-name portfolio-api-cloud-test --change-set-name "$change_set" --query '{stack:StackId,changeset:ChangeSetId,status:Status,reason:StatusReason}' > .tmp/targets.json
+          # Sin cambios, el CLI deja el changeset en FAILED con ese motivo y termina bien.
+          if [[ "$CALLED" == true ]] && jq -e '.status == "FAILED" and ((.reason // "") | test("didn.t contain changes|No updates are to be performed"))' .tmp/targets.json > /dev/null; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "La aplicación no cambia: no hay changeset para ejecutar." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           stack_arn=$(jq -r .stack .tmp/targets.json)
           changeset_arn=$(jq -r .changeset .tmp/targets.json)
           export REVIEWED_ASSEMBLY=.tmp/recovered/cdk.out
           digest=$(python3 scripts/review_changeset.py snapshot "$stack_arn" "$changeset_arn" application .tmp/changeset-review.json)
           echo "Stack: $stack_arn; changeset: $changeset_arn; revisión: $REVIEWED_REVISION; recibo: $digest" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7.0.2
+          {
+            echo "changed=true"
+            echo "stack_arn=$stack_arn"
+            echo "changeset_arn=$changeset_arn"
+            echo "digest=$digest"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.capture.outputs.changed == 'true'
         with:
           name: prepared-changeset-${{ github.run_id }}-${{ github.run_attempt }}
           path: .tmp/changeset-review.json

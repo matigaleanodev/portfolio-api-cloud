@@ -47,10 +47,8 @@ function reviewTemplate(template) {
       failures.push(`Concurrencia reservada: ${fn.FunctionName}`);
     if (fn.TracingConfig) failures.push(`X-Ray no previsto: ${fn.FunctionName}`);
   }
-  // Capa gratuita de CloudWatch: tres alarmas de una métrica y sin access logs del stage.
   const alarms = ofType('AWS::CloudWatch::Alarm');
-  if (alarms.length !== 3 || alarms.some(([, alarm]) => alarm.Properties.Metrics))
-    failures.push(`Se esperaban 3 alarmas simples: ${alarms.length}`);
+  if (alarms.length !== 0) failures.push(`No se esperaban alarmas: ${alarms.length}`);
   for (const [id, stage] of ofType('AWS::ApiGatewayV2::Stage'))
     if (stage.Properties.AccessLogSettings) failures.push(`Access logs no previstos: ${id}`);
   for (const [id, role] of ofType('AWS::IAM::Role'))
@@ -93,5 +91,5 @@ if (failures.length) {
   process.exit(1);
 }
 console.info(
-  'Assembly local revisado: 6 funciones, 3 alarmas, roles con boundary, logs retenidos y IAM acotado.',
+  'Assembly local revisado: 6 funciones, sin alarmas, roles con boundary, logs retenidos y IAM acotado.',
 );

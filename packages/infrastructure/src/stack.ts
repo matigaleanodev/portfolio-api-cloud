@@ -1,5 +1,4 @@
 import {
-  Duration,
   CfnCondition,
   Fn,
   CfnParameter,
@@ -13,7 +12,6 @@ import { FilterPattern, MetricFilter } from 'aws-cdk-lib/aws-logs';
 import type { Construct } from 'constructs';
 import { productionAccount, productionRegion } from '@portfolio-api-cloud/contracts/configuration';
 import { functions } from '@portfolio-api-cloud/contracts/functions';
-import { essentialAlarms } from './alarms.js';
 import { functionParameters, httpEnvironment, parameterName, storageParameters } from './config.js';
 import { Editorial } from './editorial.js';
 import { httpApi } from './http-api.js';
@@ -81,13 +79,11 @@ export class PortfolioApiStack extends Stack {
     const closeDefaultEndpoint = new CfnCondition(this, 'CloseDefaultEndpoint', {
       expression: Fn.conditionEquals(disableDefault.valueAsString, 'true'),
     });
-    const alarmTopic = new CfnParameter(this, 'AlarmTopicArn', {
+    // Sin alarmas que lo usen; se conserva porque el plan de despliegue sigue enviándolo.
+    new CfnParameter(this, 'AlarmTopicArn', {
       type: 'String',
       default: '',
       allowedPattern: '|arn:aws:sns:us-east-1:650387442642:portfolio-api-cloud-alerts',
-    });
-    const hasAlarmTopic = new CfnCondition(this, 'HasAlarmTopic', {
-      expression: Fn.conditionNot(Fn.conditionEquals(alarmTopic.valueAsString, '')),
     });
     const publicAccess = new CfnParameter(this, 'PublicAccess', {
       type: 'String',
@@ -162,27 +158,14 @@ export class PortfolioApiStack extends Stack {
       ['HttpServerFailures', handler.logs],
       ['ChatHttpServerFailures', chat.logs],
     ] as const;
-    const filters = failures.map(
-      ([id, logGroup]) =>
-        new MetricFilter(this, id, {
-          logGroup,
-          filterPattern: FilterPattern.literal(
-            '{ $.event = "http_request" && $.statusCode >= 500 }',
-          ),
-          metricNamespace: 'PortfolioApiCloud',
-          metricName: 'HttpServerFailures',
-          metricValue: '1',
-          defaultValue: 0,
-        }),
-    );
-    essentialAlarms(
-      this,
-      Fn.conditionIf(
-        hasAlarmTopic.logicalId,
-        [alarmTopic.valueAsString],
-        Fn.ref('AWS::NoValue'),
-      ) as unknown as string[],
-      filters[0]!.metric({ period: Duration.minutes(5), statistic: 'Sum' }),
-    );
+    for (const [id, logGroup] of failures)
+      new MetricFilter(this, id, {
+        logGroup,
+        filterPattern: FilterPattern.literal('{ $.event = "http_request" && $.statusCode >= 500 }'),
+        metricNamespace: 'PortfolioApiCloud',
+        metricName: 'HttpServerFailures',
+        metricValue: '1',
+        defaultValue: 0,
+      });
   }
 }
