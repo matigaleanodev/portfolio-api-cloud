@@ -16,7 +16,7 @@ It arrives as environment variables of each function from CloudFormation paramet
 | `R2_ENDPOINT`, `R2_BUCKET`               | R2 endpoint and media bucket (knowledge, editorial state and OG images).        |
 | `R2_SUBSCRIBERS_BUCKET`                  | Private subscriber bucket; CloudFormation and the runtime require it to differ. |
 | `MEDIA_BASE_URL`, `BLOG_FROM_EMAIL`      | Public media URL and blog sender.                                               |
-| `CERTIFICATE_ARN`, `ALARM_TOPIC_ARN`     | Domain ACM certificate and alarm SNS topic (empty disables them).               |
+| `CERTIFICATE_ARN`, `ALARM_TOPIC_ARN`     | Domain ACM certificate (empty disables it) and SNS topic, currently unused.     |
 
 Repository variables enable each workflow (`PRODUCTION_PLAN_ENABLED`, `PRODUCTION_FOUNDATION_ENABLED`, `PRODUCTION_EXECUTE_ENABLED`, `PARAMETERS_SYNC_ENABLED`) and name the delivery roles (`PRODUCTION_AWS_ROLE_ARN`, `PRODUCTION_CDK_DEPLOY_ROLE_ARN`, `PRODUCTION_EXECUTION_ROLE_ARN`). Environment key names are in [configuration.ts](../packages/contracts/src/configuration.ts) and [editorial.ts](../packages/contracts/src/editorial.ts).
 
@@ -101,15 +101,7 @@ After each push to `main`, `sync-dev.yml` opens a pull request from `fix/sync-ma
 
 The domain uses regional ACM and Cloudflare with strict TLS. A hostname-specific rule overwrites `x-portfolio-origin`; the runtime validates the secret and Cloudflare ranges before accepting `CF-Connecting-IP`. `DisableDefaultEndpoint` allows execute-api to be closed after checking the domain; `PublicAccess` controls IAM or anonymous access to business routes.
 
-JSON logs retain 14 days and omit bodies, prompts, emails, IPs, sessions and secrets. Three alarms, within the CloudWatch free tier:
-
-| Alarm               | Metric                                                                       | Trigger                          |
-| ------------------- | ---------------------------------------------------------------------------- | -------------------------------- |
-| `http-errors`       | Single custom metric of 5xx responses from `api` and `chat`                  | ≥1 in 2 of 3 five-minute periods |
-| `account-throttles` | `AWS/Lambda Throttles` without dimension: the whole account                  | ≥1 in 2 of 3 five-minute periods |
-| `account-errors`    | `AWS/Lambda Errors` without dimension: crash, timeout or OOM of any function | ≥1 in 1 five-minute period       |
-
-The two account alarms are shared: other projects in the same account should not duplicate them. The HTTP handler does not rethrow, so `Errors` reflects platform failures. There are no stage access logs: to tell API Gateway 429s from application 429s, compare the `AWS/ApiGateway 4xx` metric with the 429s logged by the functions. `AlarmTopicArn` connects SNS; also verify subscription confirmation and delivery.
+JSON logs retain 14 days and omit bodies, prompts, emails, IPs, sessions and secrets. There are no CloudWatch alarms. The `api` and `chat` log groups publish the custom metric `PortfolioApiCloud/HttpServerFailures` with 5xx responses; everything else is the basic AWS metrics. There are no stage access logs: to tell API Gateway 429s from application 429s, compare the `AWS/ApiGateway 4xx` metric with the 429s logged by the functions.
 
 API Gateway limits stage rate/burst and DynamoDB maintains quotas and reservations. Functions have no reserved concurrency and share the account's regional concurrency quota with other projects; splitting functions adds no capacity. Reserving concurrency only makes sense with a quota that leaves unreserved headroom.
 

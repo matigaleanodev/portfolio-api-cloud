@@ -52,7 +52,7 @@ FAQs answer directly and provide continuity without AI. GPT-6 Luna is the only m
 
 ## Minimal observability
 
-Three alarms within the free tier: HTTP 5xx through a single custom metric, and account-level Lambda throttles and errors, which also cover other projects and detect exhaustion of the shared quota. There are no per-function, duration or access-log alarms: diagnosis relies on free metrics and structured logs.
+No CloudWatch alarms. 5xx responses stay in a custom metric and diagnosis relies on logs and basic metrics.
 
 ## Delivery and recovery
 

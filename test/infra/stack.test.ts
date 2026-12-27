@@ -63,11 +63,6 @@ test('Dada la stack de dev, cuando se sintetiza la versión integrada, entonces 
     ['ApiF70053CD', 'AWS::ApiGatewayV2::Api', 'portfolio-api-cloud-test'],
     ['DefaultStageEE28A986', 'AWS::ApiGatewayV2::Stage', '$default'],
     ['ApiDefaultRoute1D83B0D8', 'AWS::ApiGatewayV2::Route', '$default'],
-    [
-      'HttpServerFailuresAlarm0D4882E5',
-      'AWS::CloudWatch::Alarm',
-      'portfolio-api-cloud-test-http-errors',
-    ],
   ] as const) {
     const resource = json.Resources[id];
     expect(resource?.Type, id).toBe(type);
@@ -79,8 +74,7 @@ test('Dada la stack de dev, cuando se sintetiza la versión integrada, entonces 
         props.TableName ??
         props.Name ??
         props.StageName ??
-        props.RouteKey ??
-        props.AlarmName,
+        props.RouteKey,
     ).toBe(name);
   }
   for (const id of ['CustomDomain', 'CustomDomainMapping', 'HttpServerFailuresCE194EC0'])
@@ -428,52 +422,8 @@ test('Dadas las resource policies, cuando se otorgan invocaciones, entonces API 
   }
 });
 
-test('Dadas las alarmas esenciales, cuando se configuran, entonces son exactamente tres dentro de la capa gratuita', () => {
-  const alarms = Object.fromEntries(
-    ofType('AWS::CloudWatch::Alarm').map(([id, a]) => [
-      a.Properties.AlarmName,
-      { id, ...a.Properties },
-    ]),
-  ) as Record<string, Record<string, any>>;
-  expect(Object.keys(alarms).sort()).toEqual([
-    'portfolio-api-cloud-test-account-errors',
-    'portfolio-api-cloud-test-account-throttles',
-    'portfolio-api-cloud-test-http-errors',
-  ]);
-  for (const alarm of Object.values(alarms)) {
-    expect(alarm.AlarmActions).toEqual({
-      'Fn::If': ['HasAlarmTopic', [{ Ref: 'AlarmTopicArn' }], { Ref: 'AWS::NoValue' }],
-    });
-    expect(alarm).toMatchObject({
-      TreatMissingData: 'notBreaching',
-      ComparisonOperator: 'GreaterThanOrEqualToThreshold',
-      Statistic: 'Sum',
-      Period: 300,
-      Threshold: 1,
-    });
-    // Una métrica por alarma: sin metric math ni dimensiones.
-    expect(alarm.Metrics).toBeUndefined();
-    expect(alarm.Dimensions).toBeUndefined();
-  }
-  expect(alarms['portfolio-api-cloud-test-http-errors']).toMatchObject({
-    id: 'HttpServerFailuresAlarm0D4882E5',
-    Namespace: 'PortfolioApiCloud',
-    MetricName: 'HttpServerFailures',
-    EvaluationPeriods: 3,
-    DatapointsToAlarm: 2,
-  });
-  expect(alarms['portfolio-api-cloud-test-account-throttles']).toMatchObject({
-    Namespace: 'AWS/Lambda',
-    MetricName: 'Throttles',
-    EvaluationPeriods: 3,
-    DatapointsToAlarm: 2,
-  });
-  expect(alarms['portfolio-api-cloud-test-account-errors']).toMatchObject({
-    Namespace: 'AWS/Lambda',
-    MetricName: 'Errors',
-    EvaluationPeriods: 1,
-    DatapointsToAlarm: 1,
-  });
+test('Dada la stack, cuando se sintetiza, entonces no declara alarmas de CloudWatch', () => {
+  template.resourceCountIs('AWS::CloudWatch::Alarm', 0);
   template.resourceCountIs('AWS::SNS::Topic', 0);
 });
 
