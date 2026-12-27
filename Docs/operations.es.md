@@ -16,7 +16,7 @@ Llega como variables de entorno de cada función desde parámetros de CloudForma
 | `R2_ENDPOINT`, `R2_BUCKET`               | Endpoint R2 y bucket de medios (conocimiento, estado editorial e imágenes OG).  |
 | `R2_SUBSCRIBERS_BUCKET`                  | Bucket privado de suscriptores; CloudFormation y el runtime exigen que difiera. |
 | `MEDIA_BASE_URL`, `BLOG_FROM_EMAIL`      | URL pública de medios y remitente del blog.                                     |
-| `CERTIFICATE_ARN`, `ALARM_TOPIC_ARN`     | Certificado ACM del dominio (vacío lo desactiva) y tópico SNS, hoy sin uso.    |
+| `CERTIFICATE_ARN`, `ALARM_TOPIC_ARN`     | Certificado ACM del dominio (vacío lo desactiva) y tópico SNS, hoy sin uso.     |
 
 Variables de repositorio habilitan cada workflow (`PRODUCTION_PLAN_ENABLED`, `PRODUCTION_FOUNDATION_ENABLED`, `PRODUCTION_EXECUTE_ENABLED`, `PARAMETERS_SYNC_ENABLED`) y nombran los roles de entrega (`PRODUCTION_AWS_ROLE_ARN`, `PRODUCTION_CDK_DEPLOY_ROLE_ARN`, `PRODUCTION_EXECUTION_ROLE_ARN`). Los nombres de claves de entorno están en [configuration.ts](../packages/contracts/src/configuration.ts) y [editorial.ts](../packages/contracts/src/editorial.ts).
 
