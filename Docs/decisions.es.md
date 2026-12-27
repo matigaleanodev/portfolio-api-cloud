@@ -52,7 +52,7 @@ Las FAQ responden directo y dan continuidad sin IA. GPT-6 Luna es el único mode
 
 ## Observabilidad mínima
 
-Tres alarmas dentro de la capa gratuita: 5xx HTTP con una sola métrica personalizada, y throttles y errores de Lambda a nivel cuenta, que cubren también a otros proyectos y detectan el agotamiento de la cuota compartida. No hay alarmas por función, de duración ni access logs: se diagnostica con métricas gratuitas y logs estructurados.
+Sin alarmas de CloudWatch. Las respuestas 5xx quedan en una métrica personalizada y el diagnóstico se apoya en logs y métricas básicas.
 
 ## Entrega y recuperación
 
